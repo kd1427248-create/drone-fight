@@ -488,10 +488,10 @@ def api_gesture():
     """The latest lean from this PC's camera. Only a drone on the gesture mode hears it."""
     body = request.get_json(silent=True) or {}
     try:
-        right, forward = int(body.get("right", 0)), int(body.get("forward", 0))
+        right, forward = float(body.get("right", 0)), float(body.get("forward", 0))
     except (TypeError, ValueError):
         return jsonify(ok=False, message="向きがわかりません")
-    if right not in (-1, 0, 1) or forward not in (-1, 0, 1):
+    if right != right or forward != forward or abs(right) > 1 or abs(forward) > 1:
         return jsonify(ok=False, message="向きがわかりません")
     for who in (runner, runner2):
         if who.phase in ("starting", "flying") and battle.uses_gesture(who.plan):

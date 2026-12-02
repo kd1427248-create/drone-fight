@@ -25,20 +25,22 @@
   <p class="msg" id="router-msg"></p>
 </section>
 <section class="card" id="gesture-card" hidden>
-  <h2>手振りだけ試す</h2>
-  <p class="muted" style="margin-top:0">対戦はしません。片手を映して、右に出すと右、上げると前へ30cm動きます。手を止めると止まります。離陸した場所から120cmまでです。90秒で着陸します。</p>
+  <h2>写真で試す</h2>
+  <p class="muted" style="margin-top:0">対戦はしません。真ん中の枠に追いかけるものを入れて写真を撮ると、それが中央からずれた方向へ進みます。斜めも、そのあいだの角度も進みます。中央に戻すと止まります。離陸した場所から120cmまでです。90秒で着陸します。</p>
   <div class="row">
     <button type="button" id="gesture-cam">カメラをオン</button>
+    <button type="button" id="gesture-shot" disabled>写真を撮る</button>
     <button type="button" id="gesture-go">離陸して試す</button>
     <button type="button" class="ghost" id="gesture-land" hidden>着陸</button>
   </div>
   <p class="msg" id="gesture-fly-msg"></p>
   <div id="gesture-view" hidden>
-    <video id="gesture-video" playsinline muted></video>
+    <div id="gesture-stage"><video id="gesture-video" playsinline muted></video><canvas id="gesture-draw"></canvas></div>
     <p id="gesture-status" class="muted"></p>
+    <canvas id="gesture-photo" width="72" height="72" hidden></canvas>
   </div>
 </section>
-<script src="{{ url_for('static', filename='gesture.js') }}"></script>
+<script src="{{ url_for('static', filename='gesture.js') }}?v=photo"></script>
 <div class="next">
   <span></span>
   <a class="button" href="{{ url_for('peers_page') }}">次へ：マッチング →</a>

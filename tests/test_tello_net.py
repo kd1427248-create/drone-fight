@@ -27,6 +27,7 @@ class TelloNetTest(unittest.TestCase):
         self.assertEqual(moved[0], "go 30 0 0 40")
         self.assertIsNone(gesture_fly.hop(0, 0, 0, 0))
         self.assertIsNone(gesture_fly.hop(120, 0, 0, 1))
+        self.assertEqual(gesture_fly.coast(0, 0, 0, 1, 1), (45, 0))
 
 
 if __name__ == "__main__":

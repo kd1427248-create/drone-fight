@@ -1,30 +1,60 @@
 """Fly the player's one drone from a lean, with no match and no opponent."""
 
+import math
 import threading
 import time
 
 import tello_net
 
-STEP = 30          # cm of one lean
+STEP = 30          # cm looked ahead before the takeoff circle
 SPEED = 40
 LIMIT = 120        # cm from the takeoff spot
 SECONDS = 90
 MIN_BATTERY = 30
 STALE = 0.7
+RC = 35            # stick strength at full deflection
+ASSUMED = 45       # cm/s counted against the circle at full deflection
 
 
-def hop(x: float, y: float, right: int, forward: int):
-    """One step in the nose frame, or None if upright or past the takeoff circle.
-
-    right and forward are -1, 0 or 1. Returns (command, new_x, new_y).
-    """
-    if right not in (-1, 0, 1) or forward not in (-1, 0, 1) or (right == 0 and forward == 0):
+def _aim(right, forward):
+    """(right, forward) each in -1..1, or None when it is too close to center."""
+    try:
+        right, forward = float(right), float(forward)
+    except (TypeError, ValueError):
         return None
-    nx, ny = x + forward * STEP, y + right * STEP
+    if right != right or forward != forward or abs(right) > 1 or abs(forward) > 1:
+        return None
+    if math.hypot(right, forward) < 0.15:
+        return None
+    return right, forward
+
+
+def hop(x: float, y: float, right, forward):
+    """One step in the nose frame, or None if centered or past the takeoff circle.
+
+    right and forward are in -1..1. Returns (command, new_x, new_y).
+    """
+    aim = _aim(right, forward)
+    if aim is None:
+        return None
+    right, forward = aim
+    mag = math.hypot(right, forward)
+    ux, uy = right / mag, forward / mag
+    nx, ny = x + uy * STEP, y + ux * STEP
     if nx * nx + ny * ny > LIMIT * LIMIT:
         return None
     # SDK go: x is forward, y is LEFT.
-    return f"go {forward * STEP} {-right * STEP} 0 {SPEED}", nx, ny
+    return f"go {round(uy * STEP)} {-round(ux * STEP)} 0 {SPEED}", nx, ny
+
+
+def coast(x: float, y: float, right, forward, dt: float) -> tuple[float, float]:
+    """Where a held stick is counted to have gone, in the nose frame."""
+    aim = _aim(right, forward)
+    if aim is None:
+        return x, y
+    right, forward = aim
+    dist = ASSUMED * dt
+    return x + forward * dist, y + right * dist
 
 
 class GestureFlight:
@@ -139,21 +169,32 @@ class GestureFlight:
                     self.message = "ドローンから返事がありません。電源を入れ直して、もう一度押してください"
                 return
             self.phase = "flying"
-            self.message = "手を出すと一歩動きます。Escか「着陸」で終わります"
+            self.message = "撮ったものが中央からずれた方向へ進みます。中央に戻すと止まります"
             deadline = time.monotonic() + SECONDS
             while not self.stop_event.is_set() and time.monotonic() < deadline:
                 right, forward, fresh = self._lean()
                 moved = hop(self.x, self.y, right, forward) if fresh else None
-                if moved is None:
-                    if fresh and (right or forward):
-                        self.message = "離陸した場所から120cmより先には行きません"
-                    self.stop_event.wait(0.3)
-                    continue
-                line, nx, ny = moved
-                if self._send(line) == "ok":
-                    self.x, self.y = nx, ny
-                    self.message = "手を出すと一歩動きます。Escか「着陸」で終わります"
+                stick_r, stick_f = (right, forward) if moved else (0, 0)
+                try:
+                    self.sock.sendto(
+                        f"rc {round(stick_r * RC)} {round(stick_f * RC)} 0 0".encode(),
+                        (self.ip, self.tello_port))
+                except OSError:
+                    pass
+                now = time.monotonic()
+                dt = min(0.3, now - getattr(self, "_coasted_at", now))
+                self._coasted_at = now
+                if moved:
+                    self.x, self.y = coast(self.x, self.y, right, forward, dt)
+                    self.message = "撮ったものが中央からずれた方向へ進みます。中央に戻すと止まります"
+                elif fresh and (right or forward):
+                    self.message = "離陸した場所から120cmより先には行きません"
+                self.stop_event.wait(0.1)
             timed_out = time.monotonic() >= deadline and not self.stop_event.is_set()
+            try:
+                self.sock.sendto(b"rc 0 0 0 0", (self.ip, self.tello_port))
+            except OSError:
+                pass
             self._send("land", 8)
             self.phase = "landed"
             self.message = "90秒たったので着陸しました" if timed_out else "着陸しました"

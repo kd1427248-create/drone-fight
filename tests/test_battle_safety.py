@@ -47,6 +47,11 @@ class BattleSafetyTest(unittest.TestCase):
         self.assertTrue(choice["gesture"])
         self.assertIn("gesture", battle.plan_lines("mode", "6_gesture"))
 
+    def test_a_held_hand_is_a_stick_and_an_upright_hand_stops(self):
+        self.assertEqual(battle.gesture_rc(0, 1), "rc 0 35 0 0")
+        self.assertEqual(battle.gesture_rc(1, 0), "rc 35 0 0 0")
+        self.assertEqual(battle.gesture_rc(0, 0), "rc 0 0 0 0")
+
     def test_a_stale_lean_is_not_fresh(self):
         runner = battle.BattleRunner.__new__(battle.BattleRunner)
         runner.lock = threading.Lock()
