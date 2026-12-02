@@ -6,6 +6,10 @@
 
 各PCでPython 3.10以上を用意します。
 
+**かんたん起動**：フォルダの中の `start.command`（Mac）か `start.bat`（Windows）をダブルクリックします。最新版の取得（git で取ってきた場合）、必要なものの準備（はじめてだけ少し時間がかかります）、ブラウザを開くところまで自動で行います。終了は開いた黒い画面で Ctrl+C です。Macで「開発元を確認できない」と出たときは、右クリック →「開く」で開いてください。
+
+コマンドで起動する場合：
+
 ```sh
 python3 -m pip install -r requirements.txt
 python3 app.py
