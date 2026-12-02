@@ -760,7 +760,7 @@ class BattleRunner:
         return command
 
     def _gesture_tick(self) -> None:
-        """Glide toward the photo for one tick. A go would stop at the end of every step."""
+        """Glide toward the tracked color for one tick. A go would stop at the end of every step."""
         now = time.monotonic()
         dt = min(0.3, now - self._glide_at) if self._glide_at else 0.0
         self._glide_at = now
@@ -773,7 +773,7 @@ class BattleRunner:
             name = "端"
         if name != self._gesture_label:
             self._gesture_label = name
-            self._note("写真: 端なので止まります" if name == "端" else f"写真: {name}" if name else "写真: 止まります")
+            self._note("カメラ: 端なので止まります" if name == "端" else f"カメラ: {name}" if name else "カメラ: 止まります")
         self.stop_event.wait(gesture_fly.TICK)
 
     def _stick(self, command: str) -> None:

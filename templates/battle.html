@@ -49,14 +49,14 @@
 <div id="room-part2" hidden>
 
   <section class="card" id="gesture-card" hidden>
-    <h2>写真で動かす</h2>
-    <p class="muted" style="margin-top:0">真ん中の枠に追いかけるものを入れて、写真を撮ってください。それが中央からずれた方向へ進みます。中央に戻すと止まります。写真で動かすモードの機体だけが動きます。</p>
+    <h2>色で動かす</h2>
+    <p class="muted" style="margin-top:0">追いかけるもの（赤・青・緑・黄色など、はっきりした色のもの）を映像の中でタップして、色を覚えさせてください。その色が中央からずれた方向へ進みます。中央に戻すと止まります。色で逃げるモードの機体だけが動きます。</p>
     <button type="button" id="gesture-cam">カメラをオン</button>
-    <button type="button" id="gesture-shot" disabled>写真を撮る</button>
+    <button type="button" id="gesture-shot" disabled>真ん中の色を覚える</button>
     <div id="gesture-view" hidden>
       <div id="gesture-stage"><video id="gesture-video" playsinline muted></video><canvas id="gesture-draw"></canvas></div>
       <p id="gesture-status" class="muted"></p>
-      <canvas id="gesture-photo" width="72" height="72" hidden></canvas>
+      <span id="gesture-swatch" title="覚えた色" hidden></span>
     </div>
   </section>
 
@@ -125,5 +125,5 @@
   <a class="button ghost" href="{{ url_for('peers_page') }}">← マッチングに戻る</a>
   <span></span>
 </div>
-<script src="{{ url_for('static', filename='gesture.js') }}?v=photo2"></script>
+<script src="{{ url_for('static', filename='gesture.js') }}?v=color1"></script>
 {% endblock %}

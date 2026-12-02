@@ -25,11 +25,11 @@
   <p class="msg" id="router-msg"></p>
 </section>
 <section class="card" id="gesture-card" hidden>
-  <h2>写真で試す</h2>
-  <p class="muted" style="margin-top:0">対戦はしません。真ん中の枠に追いかけるものを入れて写真を撮ると、それが中央からずれた方向へ進みます。斜めも、そのあいだの角度も進みます。中央に戻すと止まります。離陸した場所から120cmまでです。90秒で着陸します。</p>
+  <h2>色で試す</h2>
+  <p class="muted" style="margin-top:0">対戦はしません。追いかけるもの（はっきりした色のもの）を映像の中でタップすると、その色が中央からずれた方向へ進みます。斜めも、そのあいだの角度も進みます。中央に戻すと止まります。離陸した場所から120cmまでです。90秒で着陸します。</p>
   <div class="row">
     <button type="button" id="gesture-cam">カメラをオン</button>
-    <button type="button" id="gesture-shot" disabled>写真を撮る</button>
+    <button type="button" id="gesture-shot" disabled>真ん中の色を覚える</button>
     <button type="button" id="gesture-go">離陸して試す</button>
     <button type="button" class="ghost" id="gesture-land" hidden>着陸</button>
   </div>
@@ -37,10 +37,10 @@
   <div id="gesture-view" hidden>
     <div id="gesture-stage"><video id="gesture-video" playsinline muted></video><canvas id="gesture-draw"></canvas></div>
     <p id="gesture-status" class="muted"></p>
-    <canvas id="gesture-photo" width="72" height="72" hidden></canvas>
+    <span id="gesture-swatch" title="覚えた色" hidden></span>
   </div>
 </section>
-<script src="{{ url_for('static', filename='gesture.js') }}?v=photo2"></script>
+<script src="{{ url_for('static', filename='gesture.js') }}?v=color1"></script>
 <div class="next">
   <span></span>
   <a class="button" href="{{ url_for('peers_page') }}">次へ：マッチング →</a>

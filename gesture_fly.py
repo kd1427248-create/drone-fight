@@ -1,6 +1,6 @@
 """Fly a drone from the player's camera: the shared stick rules, and the 1-drone practice flight.
 
-The browser sends (right, forward), each in -1..1: how far the tracked photo is
+The browser sends (right, forward), each in -1..1: how far the tracked color is
 from the center of the camera picture. Both the battle ('gesture' line) and the
 practice flight turn that into an rc stick, and count where the drone has gone
 from it, because rc has no reply and no fixed distance.
@@ -39,7 +39,7 @@ def aim(right, forward) -> tuple[float, float] | None:
 
 
 def rc_command(right, forward) -> str:
-    """The stick for an aim. Strength follows how far the photo is from center. Centered is a stop."""
+    """The stick for an aim. Strength follows how far the color is from center. Centered is a stop."""
     a = aim(right, forward)
     if a is None:
         return "rc 0 0 0 0"
@@ -116,7 +116,7 @@ class Aim:
 
 
 class GestureFlight:
-    """Practice: the player's one drone follows the photo, with no match and no opponent."""
+    """Practice: the player's one drone follows the color, with no match and no opponent."""
 
     def __init__(self, tello_port: int) -> None:
         self.tello_port = tello_port
@@ -218,7 +218,7 @@ class GestureFlight:
         vx, vy = velocity(0, right, forward)
         self.x += vx * dt
         self.y += vy * dt
-        self.message = "撮ったものが中央からずれた方向へ進みます。中央に戻すと止まります"
+        self.message = "覚えた色が中央からずれた方向へ進みます。中央に戻すと止まります"
         return rc_command(right, forward)
 
     def _run(self) -> None:
@@ -241,7 +241,7 @@ class GestureFlight:
                 self.message = "着陸しました" if self.stop_event.is_set() else f"離陸できませんでした（{reply or '返事なし'}）"
                 return
             self.phase = "flying"
-            self.message = "撮ったものが中央からずれた方向へ進みます。中央に戻すと止まります"
+            self.message = "覚えた色が中央からずれた方向へ進みます。中央に戻すと止まります"
             deadline = time.monotonic() + PRACTICE_SECONDS
             last = time.monotonic()
             while not self.stop_event.is_set() and time.monotonic() < deadline:
