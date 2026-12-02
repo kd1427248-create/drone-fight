@@ -113,8 +113,8 @@ class LocalModeTest(unittest.TestCase):
         try:
             got = post(self.client, "/api/gesture", {"right": -1, "forward": 1})
             self.assertTrue(got["ok"])
-            self.assertEqual(a.lean, (-1, 1))
-            self.assertEqual(b.lean, (0, 0))
+            self.assertEqual(a.aim.get(), (-1, 1))
+            self.assertEqual(b.aim.get(), (0.0, 0.0))
             self.assertFalse(post(self.client, "/api/gesture", {"right": 2, "forward": 0})["ok"])
         finally:
             a._reset()

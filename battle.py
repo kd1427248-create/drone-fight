@@ -8,6 +8,7 @@ import time
 from collections import deque
 from pathlib import Path
 
+import gesture_fly
 import plans
 import tello_net
 
@@ -194,69 +195,24 @@ def dodge_step(me: tuple, path, rng=random, opponent: tuple | None = None,
     return plans.go_command(max(-50, min(50, mx - x)), max(-50, min(50, my - y)), 0, heading, 100), False
 
 
-GESTURE_STEP = 40    # cm looked ahead before the edge, so a glide can still brake
-GESTURE_SPEED = 60
-GESTURE_RC = 35      # stick strength, -100..100. Held while the hand stays out.
-GESTURE_STALE = 0.7  # s without a new lean: hover, so a closed camera cannot keep flying
+def gesture_tick(me: tuple, right, forward, dt: float) -> tuple[str, tuple, dict | None]:
+    """One tick of the 'gesture' line: (stick, new pose, motion to tell the opponent).
 
-
-def gesture_label(right: int, forward: int) -> str:
-    parts = []
-    if forward > 0:
-        parts.append("前")
-    elif forward < 0:
-        parts.append("後ろ")
-    if right > 0:
-        parts.append("右")
-    elif right < 0:
-        parts.append("左")
-    return "".join(parts)
-
-
-def gesture_step(me: tuple, right, forward) -> str | None:
-    """Look ahead along the nose. forward is the way it faces, right is its right.
-
-    right and forward are in -1..1. None when the aim is centered, or when that
-    direction would leave the field.
+    right and forward are in -1..1 in the nose frame. The stick is zero when the aim
+    is centered or when the next few cm along it leave the field. rc has no reply,
+    so the pose moves by where the stick is counted to take us (pad fixes correct it).
     """
-    try:
-        right, forward = float(right), float(forward)
-    except (TypeError, ValueError):
-        return None
-    mag = math.hypot(right, forward)
-    if right != right or forward != forward or mag < 0.15:
-        return None
-    right, forward = right / mag, forward / mag
-    x, y, _, heading = me
-    rad = math.radians(heading)
-    ahead = forward * GESTURE_STEP
-    side = right * GESTURE_STEP
-    dx = ahead * math.cos(rad) - side * math.sin(rad)
-    dy = ahead * math.sin(rad) + side * math.cos(rad)
-    command = plans.go_command(dx, dy, 0, heading, GESTURE_SPEED)
-    if command is None:
-        return None
-    landed = plans.move(me, command)
-    if in_field(landed[0], landed[1], 20):
-        return command
-    return None
-
-
-def gesture_rc(right, forward) -> str:
-    """Stick in the nose frame. The drone keeps this speed until the next rc.
-
-    a is right, b is forward. Strength follows how far the aim is from center.
-    There is no reply. Centered is a full stop.
-    """
-    try:
-        right, forward = float(right), float(forward)
-    except (TypeError, ValueError):
-        return "rc 0 0 0 0"
-    if right != right or forward != forward or abs(right) > 1 or abs(forward) > 1:
-        return "rc 0 0 0 0"
-    if math.hypot(right, forward) < 0.15:
-        return "rc 0 0 0 0"
-    return f"rc {round(right * GESTURE_RC)} {round(forward * GESTURE_RC)} 0 0"
+    x, y, z, heading = me
+    spot = gesture_fly.ahead(x, y, heading, right, forward)
+    if spot is None or not in_field(spot[0], spot[1], 20):
+        return "rc 0 0 0 0", me, None
+    vx, vy = gesture_fly.velocity(heading, right, forward)
+    nx, ny = x + vx * dt, y + vy * dt
+    # The opponent predicts us from this, like any move: where the glide reaches soon.
+    lead = 0.6
+    motion = {"from": [round(nx), round(ny)], "to": [round(nx + vx * lead), round(ny + vy * lead)],
+              "start": tello_net.now(), "duration": lead}
+    return gesture_fly.rc_command(right, forward), (nx, ny, z, heading), motion
 
 
 FLIP_MIN_BATTERY = 50  # Tello refuses flips below this
@@ -437,8 +393,10 @@ class BattleRunner:
         self.stop_reason: str | None = None
         self.stop_event = threading.Event()
         self.sock: socket.socket | None = None
-        self.lean = (0, 0)   # (right, forward), each -1, 0 or 1, from the player's camera
-        self.lean_at = 0.0
+        self.aim = gesture_fly.Aim()  # (right, forward) from the player's camera
+        self.sticking = False         # an rc stick may still be held
+        self._glide_at = None         # when the last gesture tick ran
+        self._gesture_label = ""      # last direction written to the log
 
     # ---- public API -------------------------------------------------------
     def start(self, ip: str, plan: dict, role: str = "A") -> None:
@@ -465,17 +423,9 @@ class BattleRunner:
         self._note(f"モード変更: {self._plan_label()}")
         return True
 
-    def set_lean(self, right: int, forward: int) -> None:
-        """Remember the latest lean. The flight thread reads it; this is called from HTTP."""
-        with self.lock:
-            self.lean = (right, forward)
-            self.lean_at = time.monotonic()
-
-    def _lean(self) -> tuple[int, int, bool]:
-        with self.lock:
-            right, forward = self.lean
-            fresh = time.monotonic() - self.lean_at <= GESTURE_STALE
-        return right, forward, fresh
+    def set_lean(self, right: float, forward: float) -> None:
+        """Remember the latest aim. The flight thread reads it; this is called from HTTP."""
+        self.aim.set(right, forward)
 
     def land(self, reason: str) -> None:
         """Stop the plan and land (surrender, time up, result decided, app exit)."""
@@ -686,21 +636,10 @@ class BattleRunner:
                         self._wait_watching()  # already as far away as we can be
                         continue
                 if line == "gesture":
-                    right, forward, fresh = self._lean()
-                    # Glide while the hand stays out. A go would stop at the end of
-                    # every step, which is what made the flee feel jerky.
-                    allowed = gesture_step(self.pose, right, forward) if fresh else None
-                    self._stick(right if allowed else 0, forward if allowed else 0)
-                    if allowed:
-                        label = gesture_label(right, forward)
-                        if label != getattr(self, "_gesture_label", None):
-                            self._gesture_label = label
-                            self._note(f"身振り: {label}")
-                    elif fresh and (right or forward) and getattr(self, "_gesture_label", None) != "端":
-                        self._gesture_label = "端"
-                        self._note("身振り: 端なので止まります")
-                    self.stop_event.wait(0.12)
+                    self._gesture_tick()
                     continue
+                if self.sticking:
+                    self._stop_stick()  # the mode was switched mid-glide: brake before the next move
                 if line == "match_height":
                     # Only trust a height measured after the last move, so a stale
                     # reading can never make it climb again and again.
@@ -820,12 +759,36 @@ class BattleRunner:
             self._note(f"逃げる: 相手{tuple(round(v) for v in opponent)} → ({target[0]}, {target[1]}) 高さ{tz}")
         return command
 
-    def _stick(self, right: int, forward: int) -> None:
+    def _gesture_tick(self) -> None:
+        """Glide toward the photo for one tick. A go would stop at the end of every step."""
+        now = time.monotonic()
+        dt = min(0.3, now - self._glide_at) if self._glide_at else 0.0
+        self._glide_at = now
+        right, forward = self.aim.get()
+        command, pose, motion = gesture_tick(self.pose, right, forward, dt)
+        self.pose, self.motion = pose, motion
+        self._stick(command)
+        name = gesture_fly.label(right, forward)
+        if command == "rc 0 0 0 0" and name:
+            name = "端"
+        if name != self._gesture_label:
+            self._gesture_label = name
+            self._note("写真: 端なので止まります" if name == "端" else f"写真: {name}" if name else "写真: 止まります")
+        self.stop_event.wait(gesture_fly.TICK)
+
+    def _stick(self, command: str) -> None:
         """Hold a speed. rc has no reply, so this must not wait for one."""
-        command = gesture_rc(right, forward)
         self.current = command
         self.last_sent = time.monotonic()
+        self.sticking = command != "rc 0 0 0 0"
         self._raw(command)
+
+    def _stop_stick(self) -> None:
+        self._stick("rc 0 0 0 0")
+        self.motion = None
+        self._glide_at = None
+        self._gesture_label = ""
+        time.sleep(0.3)  # let it brake, so the next move starts from rest
 
     def _land_now(self) -> None:
         if self.phase == "down":
