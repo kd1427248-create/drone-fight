@@ -65,16 +65,37 @@ def stream():
         save(); time.sleep(0.05)
 threading.Thread(target=stream, daemon=True).start()
 
+# rc sticks: the body keeps the speed until the next rc. RC_CM_PER_UNIT cm/s per stick unit.
+RC_CM_PER_UNIT = float(os.environ.get("FAKE_RC_CM", 45 / 35))
+stick = [0.0, 0.0]  # right, forward
+
+def glide():
+    global x, y
+    last = time.monotonic()
+    while True:
+        time.sleep(0.02)
+        now = time.monotonic(); dt, last = now - last, now
+        if not flying:
+            continue
+        r, f = stick[0] * RC_CM_PER_UNIT, stick[1] * RC_CM_PER_UNIT
+        rad = math.radians(heading)
+        x += (f * math.cos(rad) - r * math.sin(rad)) * dt
+        y += (f * math.sin(rad) + r * math.cos(rad)) * dt
+threading.Thread(target=glide, daemon=True).start()
+
 while True:
     d, peer = srv.recvfrom(1024); c = d.decode(); w = c.split()
     r = "ok"
+    if w and w[0] == "rc":  # no reply, like the real one
+        stick[0], stick[1] = float(w[1]), float(w[2])
+        continue
     if w and w[0] == "SIMSTART":  # test harness: where this drone really starts
         x, y, heading = float(w[1]), float(w[2]), float(w[3]); r = "ok"
     elif c == "sn?": r = serial
     elif c == "battery?": r = "77"
     elif c == "mon": mon = True
     elif c == "takeoff": time.sleep(1); flying = True; z = 80; takeoff_time = time.monotonic()
-    elif c in ("land", "emergency"): flying = False; z = 0
+    elif c in ("land", "emergency"): flying = False; z = 0; stick[0] = stick[1] = 0.0
     elif w[0] == "speed": speed = int(w[1])
     elif w[0] in ("forward", "back", "left", "right", "up", "down") and flying:
         n = int(w[1]); duration = n / speed + 0.5

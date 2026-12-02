@@ -22,13 +22,14 @@ class TelloNetTest(unittest.TestCase):
             "192.168.111.5", "192.168.111.4", "192.168.111.3", "192.168.111.1",
         ])
 
-    def test_a_practice_hop_stays_near_takeoff(self):
-        moved = gesture_fly.hop(0, 0, 0, 1)
-        self.assertEqual(moved[0], "go 30 0 0 40")
-        self.assertIsNone(gesture_fly.hop(0, 0, 0, 0))
-        self.assertIsNone(gesture_fly.hop(120, 0, 0, 1))
-        self.assertEqual(gesture_fly.coast(0, 0, 0, 1, 1), (45, 0))
-
+    def test_a_practice_glide_stays_near_takeoff(self):
+        flight = gesture_fly.GestureFlight(8889)
+        self.assertEqual(flight.step(0, 1, 1.0), "rc 0 35 0 0")
+        self.assertEqual((round(flight.x), round(flight.y)), (gesture_fly.ASSUMED, 0))
+        self.assertEqual(flight.step(0, 0, 1.0), "rc 0 0 0 0")
+        flight.x = gesture_fly.PRACTICE_LIMIT - 10
+        self.assertEqual(flight.step(0, 1, 1.0), "rc 0 0 0 0")
+        self.assertEqual(flight.step(0, -1, 1.0), "rc 0 -35 0 0")
 
 if __name__ == "__main__":
     unittest.main()
