@@ -10,3 +10,4 @@ plans/
 # local hand-off notes (they hold this LAN's addresses)
 CLAUDE_HANDOFF.md
 WORK_STATUS.md
+.venv/
